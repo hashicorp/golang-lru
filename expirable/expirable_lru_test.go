@@ -718,3 +718,29 @@ func TestOnEvictStillSynced(t *testing.T) {
 		t.Fatal("onEvict must run before Remove returns")
 	}
 }
+
+func TestRemoveFromBucketUpdatesNewestEntry(t *testing.T) {
+	c := NewLRU[int, int](10, nil, time.Hour)
+	defer c.Close()
+	base := time.Now()
+	// Add two entries into the same bucket with different expiry times.
+	c.mu.Lock()
+	bucketID := (numBuckets + c.nextCleanupBucket - 1) % numBuckets
+	c.buckets[bucketID].newestEntry = base
+	c.mu.Unlock()
+	// Use Add with a short TTL cache to control expiry via ttl field.
+	c.ttl = time.Hour
+	c.Add(1, 1)
+	time.Sleep(time.Millisecond)
+	c.Add(2, 2)
+	c.mu.Lock()
+	before := c.buckets[bucketID].newestEntry
+	c.mu.Unlock()
+	c.Remove(2) // remove the entry with the newest expiry
+	c.mu.Lock()
+	after := c.buckets[bucketID].newestEntry
+	c.mu.Unlock()
+	if !after.Before(before) {
+		t.Fatalf("newestEntry not updated after removing newest entry: before=%v after=%v", before, after)
+	}
+}

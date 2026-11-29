@@ -398,7 +398,20 @@ func (c *LRU[K, V]) addToBucket(e *internal.Entry[K, V]) {
 
 // removeFromBucket removes the entry from its corresponding bucket. Has to be called with lock!
 func (c *LRU[K, V]) removeFromBucket(e *internal.Entry[K, V]) {
-	delete(c.buckets[e.ExpireBucket].entries, e.Key)
+	b := &c.buckets[e.ExpireBucket]
+	delete(b.entries, e.Key)
+	// The cleanup loop sleeps until newestEntry before processing this bucket.
+	// If the entry that set that timestamp is gone, recompute it so cleanup
+	// is not blocked waiting for an entry that no longer exists.
+	if !e.ExpiresAt.Equal(b.newestEntry) {
+		return
+	}
+	b.newestEntry = time.Time{}
+	for _, ent := range b.entries {
+		if ent.ExpiresAt.After(b.newestEntry) {
+			b.newestEntry = ent.ExpiresAt
+		}
+	}
 }
 
 // Cap returns the capacity of the cache
