@@ -718,3 +718,11 @@ func TestOnEvictStillSynced(t *testing.T) {
 		t.Fatal("onEvict must run before Remove returns")
 	}
 }
+
+func TestNewLRUTinyTTLDoesNotPanic(t *testing.T) {
+	c := NewLRU[int, int](10, nil, time.Nanosecond)
+	defer c.Close()
+	if _, ok := c.Get(1); ok {
+		t.Fatal("unexpected hit")
+	}
+}

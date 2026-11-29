@@ -430,7 +430,12 @@ func (c *LRU[K, V]) startGoroutine() {
 	}
 
 	go func(done <-chan struct{}) {
-		ticker := time.NewTicker(c.ttl / numBuckets)
+		interval := c.ttl / numBuckets
+		if interval <= 0 {
+			// Sub-100ns TTLs would otherwise make time.NewTicker panic.
+			interval = time.Nanosecond
+		}
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
