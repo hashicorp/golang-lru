@@ -403,6 +403,8 @@ func (c *LRU[K, V]) removeFromBucket(e *internal.Entry[K, V]) {
 
 // Cap returns the capacity of the cache
 func (c *LRU[K, V]) Cap() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.size
 }
 

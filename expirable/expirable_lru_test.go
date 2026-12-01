@@ -9,6 +9,7 @@ import (
 	"math"
 	"math/big"
 	"reflect"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -717,4 +718,42 @@ func TestOnEvictStillSynced(t *testing.T) {
 	if !called {
 		t.Fatal("onEvict must run before Remove returns")
 	}
+}
+
+// TestLRUCapWhileResizing reads the capacity while another goroutine resizes
+// the cache. Run with -race: Cap used to read size without the mutex that
+// Resize writes it under.
+func TestLRUCapWhileResizing(t *testing.T) {
+	c := NewLRU[string, string](16, nil, 0)
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	started := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		close(started)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if i%2 == 0 {
+				c.Resize(16)
+			} else {
+				c.Resize(8)
+			}
+		}
+	}()
+	<-started
+	for i := 0; i < 2000; i++ {
+		if size := c.Cap(); size != 8 && size != 16 {
+			close(stop)
+			wg.Wait()
+			t.Fatalf("Cap returned %d, want 8 or 16", size)
+		}
+		runtime.Gosched()
+	}
+	close(stop)
+	wg.Wait()
 }
