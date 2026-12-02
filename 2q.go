@@ -192,9 +192,12 @@ func (c *TwoQueueCache[K, V]) Resize(size int) (evicted int) {
 	c.recentSize = recentSize
 
 	// ensureSpace
-	diff := c.recent.Len() + c.frequent.Len() - size
+	total := c.recent.Len() + c.frequent.Len()
+	diff := total - size
 	if diff < 0 {
 		diff = 0
+	} else if diff > total {
+		diff = total
 	}
 	for i := 0; i < diff; i++ {
 		c.ensureSpace(true)
