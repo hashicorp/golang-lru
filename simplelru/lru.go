@@ -157,6 +157,8 @@ func (c *LRU[K, V]) Resize(size int) (evicted int) {
 	diff := c.Len() - size
 	if diff < 0 {
 		diff = 0
+	} else if diff > c.Len() {
+		diff = c.Len()
 	}
 	for i := 0; i < diff; i++ {
 		c.removeOldest()
