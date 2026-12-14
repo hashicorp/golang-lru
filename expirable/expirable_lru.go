@@ -430,7 +430,7 @@ func (c *LRU[K, V]) startGoroutine() {
 	}
 
 	go func(done <-chan struct{}) {
-		ticker := time.NewTicker(c.ttl / numBuckets)
+		ticker := time.NewTicker(cleanupInterval(c.ttl))
 		defer ticker.Stop()
 		for {
 			select {
@@ -441,4 +441,16 @@ func (c *LRU[K, V]) startGoroutine() {
 			}
 		}
 	}(c.done)
+}
+
+// cleanupInterval returns the interval between expired-entry cleanup passes.
+// Integer division of a sub-numBuckets-nanosecond TTL rounds to zero, which
+// time.NewTicker rejects (panicking in the cleanup goroutine). Clamp to the
+// smallest positive duration so any positive TTL is safe.
+func cleanupInterval(ttl time.Duration) time.Duration {
+	interval := ttl / numBuckets
+	if interval <= 0 {
+		return time.Nanosecond
+	}
+	return interval
 }

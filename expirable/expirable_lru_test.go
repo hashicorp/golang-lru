@@ -718,3 +718,29 @@ func TestOnEvictStillSynced(t *testing.T) {
 		t.Fatal("onEvict must run before Remove returns")
 	}
 }
+
+// A positive TTL below numBuckets nanoseconds used to make ttl/numBuckets
+// round to zero, panicking in the cleanup goroutine via time.NewTicker(0).
+func TestNewLRUSubBucketNanosecondTTL(t *testing.T) {
+	cache := NewLRU[int, int](1, nil, time.Nanosecond)
+	cache.Add(1, 1)
+	time.Sleep(20 * time.Millisecond) // let the cleanup goroutine start
+}
+
+func TestCleanupInterval(t *testing.T) {
+	cases := []struct {
+		ttl  time.Duration
+		want time.Duration
+	}{
+		{time.Nanosecond, time.Nanosecond},
+		{99 * time.Nanosecond, time.Nanosecond},
+		{100 * time.Nanosecond, time.Nanosecond},
+		{time.Microsecond, 10 * time.Nanosecond},
+		{time.Second, 10 * time.Millisecond},
+	}
+	for _, tc := range cases {
+		if got := cleanupInterval(tc.ttl); got != tc.want {
+			t.Errorf("cleanupInterval(%v) = %v, want %v", tc.ttl, got, tc.want)
+		}
+	}
+}
