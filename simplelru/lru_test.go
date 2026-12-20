@@ -117,6 +117,15 @@ func TestLRU_GetOldest_RemoveOldest(t *testing.T) {
 	}
 }
 
+// Test that NewLRU rejects sizes that are not positive
+func TestLRU_InvalidSize(t *testing.T) {
+	for _, size := range []int{0, -1} {
+		if _, err := NewLRU[int, int](size, nil); err == nil {
+			t.Errorf("size %d: expected an error", size)
+		}
+	}
+}
+
 // Test that Add returns true/false if an eviction occurred
 func TestLRU_Add(t *testing.T) {
 	evictCounter := 0
@@ -134,6 +143,20 @@ func TestLRU_Add(t *testing.T) {
 	}
 	if l.Add(2, 2) == false || evictCounter != 1 {
 		t.Errorf("should have an eviction")
+	}
+}
+
+// Test that Add replaces the value of an existing key
+func TestLRU_Add_ExistingKey(t *testing.T) {
+	l, err := NewLRU[int, int](2, nil)
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+
+	l.Add(1, 1)
+	l.Add(1, 10)
+	if v, ok := l.Get(1); !ok || v != 10 {
+		t.Errorf("1 should be set to 10: %v, %v", v, ok)
 	}
 }
 

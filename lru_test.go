@@ -158,6 +158,26 @@ func TestLRUAdd(t *testing.T) {
 	}
 }
 
+// test that Purge invokes the eviction callback for every entry
+func TestLRUPurge(t *testing.T) {
+	evicted := make(map[int]int)
+	l, err := NewWithEvict(2, func(k int, v int) {
+		evicted[k] = v
+	})
+	if err != nil {
+		t.Fatalf("err: %v", err)
+	}
+
+	l.Add(1, 10)
+	l.Add(2, 20)
+	l.Purge()
+
+	want := map[int]int{1: 10, 2: 20}
+	if !reflect.DeepEqual(evicted, want) {
+		t.Errorf("evicted got: %v want: %v", evicted, want)
+	}
+}
+
 // test that Contains doesn't update recent-ness
 func TestLRUContains(t *testing.T) {
 	l, err := New[int, int](2)
@@ -216,7 +236,7 @@ func TestLRUPeekOrAdd(t *testing.T) {
 
 	l.Add(1, 1)
 	l.Add(2, 2)
-	previous, contains, evict := l.PeekOrAdd(1, 1)
+	previous, contains, evict := l.PeekOrAdd(1, 10)
 	if !contains {
 		t.Errorf("1 should be contained")
 	}
