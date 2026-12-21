@@ -368,7 +368,8 @@ func TestLRUInvalidateAndEvict(t *testing.T) {
 }
 
 func TestLoadingExpired(t *testing.T) {
-	lc := NewLRU[string, string](0, nil, time.Millisecond*5)
+	// A zero TTL keeps the background cleanup goroutine from starting.
+	lc := NewLRU[string, string](0, nil, 0)
 
 	lc.Add("key1", "val1")
 	if lc.Len() != 1 {
@@ -391,35 +392,46 @@ func TestLoadingExpired(t *testing.T) {
 		t.Fatalf("should be true")
 	}
 
-	for {
-		result, ok := lc.Get("key1")
-		if ok && result == "" {
-			t.Fatalf("ok should return a result")
-		}
-		if !ok {
-			break
-		}
+	// Expire the entry while it is still in the cache.
+	lc.items["key1"].ExpiresAt = time.Now().Add(-time.Second)
+
+	if v, ok := lc.Get("key1"); ok || v != "" {
+		t.Fatalf("Get on expired entry = (%q, %t), want (\"\", false)", v, ok)
+	}
+	if v, ok := lc.Peek("key1"); ok || v != "" {
+		t.Fatalf("Peek on expired entry = (%q, %t), want (\"\", false)", v, ok)
 	}
 
-	time.Sleep(time.Millisecond * 100) // wait for expiration reaper
-	if lc.Len() != 0 {
-		t.Fatalf("length differs from expected")
+	if n := lc.Len(); n != 1 {
+		t.Fatalf("Len before cleanup = %d, want 1", n)
+	}
+}
+
+func TestExpiredEntryCleanup(t *testing.T) {
+	evicted := make(chan struct{})
+	lc := NewLRU(0, func(_, _ string) {
+		close(evicted)
+	}, 5*time.Millisecond)
+	defer lc.Close()
+
+	lc.Add("key1", "val1")
+	select {
+	case <-evicted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for background cleanup to evict key1")
 	}
 
-	v, ok = lc.Peek("key1")
-	if v != "" {
-		t.Fatalf("should be empty")
+	if n := lc.Len(); n != 0 {
+		t.Fatalf("Len after cleanup = %d, want 0", n)
 	}
-	if ok {
-		t.Fatalf("should be false")
+	if lc.Contains("key1") {
+		t.Fatal("key1 is still in the cache after cleanup")
 	}
-
-	v, ok = lc.Get("key1")
-	if v != "" {
-		t.Fatalf("should be empty")
+	if v, ok := lc.Peek("key1"); ok || v != "" {
+		t.Fatalf("Peek after cleanup = (%q, %t), want (\"\", false)", v, ok)
 	}
-	if ok {
-		t.Fatalf("should be false")
+	if v, ok := lc.Get("key1"); ok || v != "" {
+		t.Fatalf("Get after cleanup = (%q, %t), want (\"\", false)", v, ok)
 	}
 }
 
