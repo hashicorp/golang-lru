@@ -182,7 +182,7 @@ func (c *ARCCache[K, V]) Add(key K, value V) {
 // based on the current learned value of P
 func (c *ARCCache[K, V]) replace(b2ContainsKey bool) {
 	t1Len := c.t1.Len()
-	if t1Len > 0 && (t1Len > c.p || (t1Len == c.p && b2ContainsKey)) {
+	if t1Len > 0 && (t1Len > c.p || (t1Len == c.p && b2ContainsKey) || c.t2.Len() == 0) {
 		k, _, ok := c.t1.RemoveOldest()
 		if ok {
 			c.b1.Add(k, struct{}{})
