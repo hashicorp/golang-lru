@@ -396,3 +396,54 @@ func TestARC_Peek(t *testing.T) {
 		t.Errorf("should not have updated recent-ness of 1")
 	}
 }
+
+func TestARC_GhostHitDoesNotExceedCap(t *testing.T) {
+	t.Run("cap_1", func(t *testing.T) {
+		l, err := NewARC[int, int](1)
+		if err != nil {
+			t.Fatalf("err: %v", err)
+		}
+		for _, k := range []int{1, 2, 1} {
+			l.Add(k, k)
+			if l.Len() > l.Cap() {
+				t.Fatalf("after Add(%d): len %d exceeds cap %d (t1=%d t2=%d)", k, l.Len(), l.Cap(), l.t1.Len(), l.t2.Len())
+			}
+		}
+		if l.Len() != 1 || !l.Contains(1) || l.Contains(2) {
+			t.Fatalf("unexpected cache state: len=%d keys=%v", l.Len(), l.Keys())
+		}
+	})
+
+	t.Run("cap_2_b1_hit_with_empty_t2", func(t *testing.T) {
+		l, err := NewARC[int, int](2)
+		if err != nil {
+			t.Fatalf("err: %v", err)
+		}
+		for _, k := range []int{1, 2, 3, 1, 4, 2} {
+			l.Add(k, k)
+			if l.Len() > l.Cap() {
+				t.Fatalf("after Add(%d): len %d exceeds cap %d (t1=%d t2=%d)", k, l.Len(), l.Cap(), l.t1.Len(), l.t2.Len())
+			}
+		}
+		if l.Len() != 2 || !l.Contains(2) || !l.Contains(4) {
+			t.Fatalf("unexpected cache state: len=%d keys=%v", l.Len(), l.Keys())
+		}
+	})
+
+	t.Run("new_key_respects_cap_when_t2_empty_and_p_equals_size", func(t *testing.T) {
+		l, err := NewARC[int, int](2)
+		if err != nil {
+			t.Fatalf("err: %v", err)
+		}
+		// Drive p == size (2) while t1 fills and t2 empties, then add new keys.
+		for _, k := range []int{1, 2, 3, 1, 4, 2, 5, 6, 7} {
+			l.Add(k, k)
+			if l.Len() > l.Cap() {
+				t.Fatalf("after Add(%d): len %d exceeds cap %d (t1=%d t2=%d)", k, l.Len(), l.Cap(), l.t1.Len(), l.t2.Len())
+			}
+		}
+		if l.Len() != 2 || !l.Contains(6) || !l.Contains(7) {
+			t.Fatalf("unexpected cache state: len=%d keys=%v", l.Len(), l.Keys())
+		}
+	})
+}
